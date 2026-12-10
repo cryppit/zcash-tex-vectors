@@ -10,8 +10,9 @@ the invalid inputs implementations get wrong, each with the expected result or e
 ## What a TEX address is
 
 The 20-byte key hash of a transparent P2PKH address, re-encoded in Bech32m with the HRP `tex` (Mainnet) or `textest`
-(Testnet). `texregtest` (Regtest) is not in ZIP 320; it is the convention librustzcash and Zebra use, and its case is
-marked `optional`. A payment to a TEX address locks to the ordinary P2PKH script, `76a914 <key hash> 88ac`.
+(Testnet). `texregtest` (Regtest) is not in ZIP 320 ([zcash/zips#1469](https://github.com/zcash/zips/pull/1469) removed
+it, since ZIPs do not specify Regtest); it is the convention librustzcash and Zebra use. Its two cases are marked
+`optional`, and to a Mainnet or Testnet consumer `texregtest` is an unknown HRP. A payment to a TEX address locks to the ordinary P2PKH script, `76a914 <key hash> 88ac`.
 
 **The rule that matters:** a sender MUST spend only transparent inputs in a transaction that pays a TEX address. To pay
 from shielded funds, a wallet first unshields to an ephemeral transparent address in one transaction, then pays the
@@ -29,11 +30,12 @@ Each case has an `id`, a `direction` (`decode`: TEX in; `from_transparent`: a t-
 - invalid: `error`, a category (see `errors` in the file). Implementations word errors differently; what matters is
   that each invalid input is rejected.
 
-30 cases: 9 valid (two optional) and 21 invalid. The invalid ones cover a Bech32 checksum where Bech32m is required,
+31 cases: 9 valid (two optional) and 22 invalid. The invalid ones cover a Bech32 checksum where Bech32m is required,
 19-, 21- and 22-byte and empty payloads (the 22-byte one is the common bug of encoding the Base58 payload with its
-prefix), excess padding (the right key hash plus one extra 5-bit group, which a decoder that drops leftover bits accepts
-as the same address), mixed case, a checksum typo, a character outside the alphabet, a non-ASCII look-alike character, a
-missing separator, a too-short string, a wrong HRP, a valid address for another network (decoded and converted), a P2SH
+prefix), excess and non-zero padding (the right key hash plus one extra 5-bit group, of value 0 or 1, which a decoder
+that drops leftover bits accepts as the same address), mixed case, a checksum typo, a character outside the alphabet, a non-ASCII look-alike character, a
+missing separator, a too-short string, a wrong HRP, a valid address for another network (decoded and converted), a
+`texregtest` string given to a Mainnet consumer (an unknown HRP there), a P2SH
 address on Mainnet and Testnet, which has no TEX form, a t1-looking address with an unknown prefix, and a Base58
 checksum error.
 
@@ -47,7 +49,9 @@ ZIP 320 Owners confirmed on 18 Nov 2026 that a TEX Consumer must accept them, an
 [zcash/zips#1469](https://github.com/zcash/zips/pull/1469)). `zcash_address` and Zebra reject uppercase today
 ([zcash/librustzcash#3306](https://github.com/zcash/librustzcash/issues/3306),
 [ZcashFoundation/zebra#12517](https://github.com/ZcashFoundation/zebra/issues/12517)). The invalid cases are also
-proposed for zcash-test-vectors in [zcash/zcash-test-vectors#139](https://github.com/zcash/zcash-test-vectors/pull/139).
+proposed for zcash-test-vectors in [zcash/zcash-test-vectors#139](https://github.com/zcash/zcash-test-vectors/pull/139)
+(open on 11 Dec 2026; ZIP 320 already links its `zip_0320_invalid.json`, which is not on `master` yet). The non-zero
+padding case and the `texregtest` unknown-HRP case follow the review there.
 
 The Testnet and Regtest strings match the ones in Zebra's tests, which were checked against `zcash_address`.
 
@@ -72,6 +76,12 @@ They test addresses, not transactions. Passing them does not show that a wallet 
 only transparent inputs when paying a TEX address, or that it builds the two-step payment from shielded funds correctly,
 shows the TEX form in its history, or signs correctly on a hardware wallet. Check those against items 2–5 of the
 checklist and the ZIP itself.
+
+NU8 does not change TEX. The NU8 deployment draft ([ZIP 280](https://zips.z.cash/zip-0280), 9 Dec 2026) does not list
+ZIP 320, and a payment to a TEX address is still the P2PKH script of its key hash. NU8's post-quantum transparent receiver
+([ZIP 273](https://zips.z.cash/zip-0273): typecode `0x04`, only in Revision 2 `tu…` unified addresses) is a different
+address type, and these vectors do not cover it. What NU8 does change for a TEX sender is the consensus branch ID
+(`0x42E13092`) that every transaction signature commits to.
 
 ## Bugs these cases would have caught (2026)
 

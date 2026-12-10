@@ -2,8 +2,9 @@
 """Reference codec for ZIP 320 TEX addresses, and the generator for vectors.json.
 
 A TEX address is the 20-byte validating key hash of a transparent P2PKH address, re-encoded in Bech32m (BIP 350) with
-the HRP "tex" (Mainnet) or "textest" (Testnet). "texregtest" (Regtest) is not in ZIP 320; it is the HRP that
-librustzcash and Zebra use. Python stdlib only. `python3 tex.py` rewrites vectors.json.
+the HRP "tex" (Mainnet) or "textest" (Testnet). "texregtest" (Regtest) is not in ZIP 320 (zcash/zips#1469 dropped
+Regtest, since ZIPs do not specify it); it is the HRP that librustzcash and Zebra use, so only a Regtest consumer accepts
+it, and to a Mainnet or Testnet consumer it is an unknown HRP. Python stdlib only. `python3 tex.py` rewrites vectors.json.
 """
 from __future__ import annotations
 
@@ -27,7 +28,7 @@ ERRORS = {
     "no-separator": "no '1' separator, or an empty HRP",
     "too-short": "fewer than 6 characters after the separator",
     "bad-checksum": "the checksum matches neither Bech32 nor Bech32m (or the Base58Check checksum is wrong)",
-    "unknown-hrp": "the HRP is not tex, textest or texregtest",
+    "unknown-hrp": "the HRP is not tex or textest (ZIP 320), or texregtest for a Regtest consumer",
     "not-bech32m": "a Bech32 checksum where ZIP 320 requires Bech32m",
     "bad-padding": "non-zero or excess padding bits",
     "bad-length": "the payload is not 20 bytes (or the transparent address is not 22 bytes)",
@@ -160,8 +161,13 @@ def decode_tex(s: str) -> dict:
 
 
 def decode_tex_for(s: str, network: str) -> dict:
-    """Decode a TEX address as a consumer on `network` must: one for any other network is rejected."""
+    """Decode a TEX address as a consumer on `network` must: one for any other network is rejected.
+
+    ZIP 320 defines only tex and textest, so texregtest is an unknown HRP to a Mainnet or Testnet consumer.
+    """
     d = decode_tex(s)
+    if d["network"] == "regtest" and network != "regtest":
+        raise TexError("unknown-hrp")
     if d["network"] != network:
         raise TexError("wrong-network")
     return d
@@ -227,16 +233,17 @@ def build_vectors() -> dict:
         ("decode", "main", "payload-with-prefix", enc("tex", P2PKH_PREFIX["main"] + k, "bech32m"), "A common bug: encoding the 22-byte Base58 payload (prefix included) instead of the 20-byte hash."),
         ("decode", "main", "payload-empty", enc("tex", b"", "bech32m"), "HRP and checksum only."),
         ("decode", "main", "excess-padding", bech32_encode_data("tex", _convertbits(k, 8, 5, True) + [0], "bech32m"), "The ZIP 320 key hash plus one extra all-zero 5-bit group. ZIP 173 allows at most 4 padding bits, so this must be rejected; a decoder that drops leftover bits reads the same key hash from a second string (librustzcash #3223)."),
+        ("decode", "main", "non-zero-padding", bech32_encode_data("tex", _convertbits(k, 8, 5, True) + [1], "bech32m"), "The ZIP 320 key hash plus a 33rd 5-bit group of value 1: padding bits that are not zero, the other case ZIP 173 names. Must be rejected; a decoder that drops leftover bits reads the same key hash (also in zcash/zcash-test-vectors#139)."),
         ("decode", "main", "mixed-case", "tex1S2rt77ggv6q989lr49rkgzmh5slsksa9khdgte", "One uppercase character: must be rejected."),
         ("decode", "main", "checksum-typo", zip_tex[:-1] + "f", "The last character changed: the checksum fails."),
         ("decode", "main", "invalid-character", zip_tex[:-1] + "b", "'b' is not in the Bech32 alphabet."),
         ("decode", "main", "non-ascii-character", nonascii, "The last character replaced by a Cyrillic letter that looks like 'e'. Only US-ASCII characters 33-126 are allowed."),
         ("decode", "main", "no-separator", "texs2rt77ggv6q989lr49rkgzmh5slsksa9khdgte", "The '1' separator removed."),
         ("decode", "main", "too-short", "tex1qqqqq", "Fewer than 6 characters after the separator, so there is no room for the checksum."),
-        ("decode", "main", "unknown-hrp", enc("textestnet", k, "bech32m"), "A plausible but wrong HRP; only tex, textest and texregtest are TEX."),
+        ("decode", "main", "unknown-hrp", enc("textestnet", k, "bech32m"), "A plausible but wrong HRP; ZIP 320 defines only tex and textest."),
         ("decode", "main", "testnet-tex-on-mainnet", enc("textest", k, "bech32m"), "A valid Testnet TEX address given to a Mainnet consumer."),
         ("decode", "test", "mainnet-tex-on-testnet", zip_tex, "A valid Mainnet TEX address given to a Testnet consumer."),
-        ("decode", "main", "regtest-tex-on-mainnet", enc("texregtest", k, "bech32m"), "A valid Regtest TEX address given to a Mainnet consumer."),
+        ("decode", "main", "regtest-tex-on-mainnet", enc("texregtest", k, "bech32m"), "A texregtest string given to a Mainnet consumer. ZIP 320 defines only tex and textest (zcash/zips#1469 dropped Regtest), so this is an unknown HRP, as in zcash/zcash-test-vectors#139."),
         ("from_transparent", "main", "zip320-t1-to-tex", zip_t1, "The ZIP 320 reference vector, t1 to tex."),
         ("from_transparent", "test", "testnet-tm-to-textest", p2pkh("test", k), "A Testnet P2PKH address to textest."),
         ("from_transparent", "regtest", "regtest-tm-to-texregtest", p2pkh("test", k), "On Regtest the same tm... address converts to texregtest, because Regtest shares the Testnet P2PKH prefix."),
@@ -257,7 +264,7 @@ def build_vectors() -> dict:
         "version": 2,
         "errors": ERRORS,
         "fields": {
-            "consumer_network": "the network of the consumer (main, test or regtest): the same string is valid on one network and wrong-network on the others",
+            "consumer_network": "the network of the consumer (main, test or regtest): a tex or textest string is valid on its own network and wrong-network on the other; texregtest is unknown-hrp except to a regtest consumer",
             "decode": "input is a TEX address; expect gives network, the 20-byte pubkey_hash (hex), its transparent P2PKH form and the scriptPubKey a payment must use",
             "from_transparent": "input is a transparent address; expect gives the TEX form",
             "error": "a category, not a message: implementations word errors differently, but each invalid input must be rejected",

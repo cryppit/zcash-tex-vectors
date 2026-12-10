@@ -64,6 +64,14 @@ class Errors(unittest.TestCase):
         data = tex._convertbits(pkh, 8, 5, True) + [0]
         self.assertEqual(self.err(tex.bech32_encode_data("tex", data, "bech32m")), "bad-padding")
 
+    def test_non_zero_padding(self):
+        # The other case ZIP 173 names: padding bits that are not zero. A 33rd group of value 1 (as in
+        # zcash/zcash-test-vectors#139, which daira asked for) must be rejected, not truncated to the same key hash.
+        pkh = tex.decode_tex(ZIP320_TEX)["pubkey_hash"]
+        s = tex.bech32_encode_data("tex", tex._convertbits(pkh, 8, 5, True) + [1], "bech32m")
+        self.assertEqual(s, "tex1s2rt77ggv6q989lr49rkgzmh5slsksa9pdy4pvw")
+        self.assertEqual(self.err(s), "bad-padding")
+
     def test_too_long(self):
         self.assertEqual(self.err(tex.bech32_encode("tex", bytes(60), "bech32m")), "too-long")
 
@@ -91,6 +99,16 @@ class Errors(unittest.TestCase):
         self.assertTrue(tex.tex_from_transparent(tm, "test").startswith("textest1"))
         self.assertTrue(tex.tex_from_transparent(tm, "regtest").startswith("texregtest1"))
         self.assertEqual(self.conv_err(ZIP320_T1, "test"), "wrong-network")
+
+    def test_regtest_hrp_is_unknown_to_a_mainnet_or_testnet_consumer(self):
+        # ZIP 320 names only tex and textest (zcash/zips#1469 dropped Regtest: ZIPs do not specify it). So for a
+        # Mainnet or Testnet consumer, texregtest is an unknown HRP, not another network's TEX address.
+        s = tex.bech32_encode("texregtest", bytes(range(20)), "bech32m")
+        for net in ("main", "test"):
+            with self.assertRaises(tex.TexError) as c:
+                tex.decode_tex_for(s, net)
+            self.assertEqual(c.exception.code, "unknown-hrp")
+        self.assertEqual(tex.decode_tex_for(s, "regtest")["network"], "regtest")
 
     def test_decode_follows_the_consumer_network(self):
         pkh = bytes(range(20))
@@ -121,7 +139,10 @@ class Vectors(unittest.TestCase):
     def test_cover_valid_and_invalid_and_both_directions(self):
         cases = self.v["cases"]
         self.assertGreaterEqual(sum(c["expect"]["valid"] for c in cases), 6)
-        self.assertGreaterEqual(sum(not c["expect"]["valid"] for c in cases), 20)
+        self.assertGreaterEqual(sum(not c["expect"]["valid"] for c in cases), 22)
+        by_id = {c["id"]: c for c in cases}
+        self.assertEqual(by_id["non-zero-padding"]["expect"], {"valid": False, "error": "bad-padding"})
+        self.assertEqual(by_id["regtest-tex-on-mainnet"]["expect"], {"valid": False, "error": "unknown-hrp"})
         used = {c["expect"].get("error") for c in cases}
         # Every error category is exercised, except too-long: a TEX string over 90 characters always also has the
         # wrong payload length, so no case can fail for that reason alone (the codec still enforces the limit).

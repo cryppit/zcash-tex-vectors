@@ -9,7 +9,7 @@
   "no-separator": "no '1' separator, or an empty HRP",
   "too-short": "fewer than 6 characters after the separator",
   "bad-checksum": "the checksum matches neither Bech32 nor Bech32m (or the Base58Check checksum is wrong)",
-  "unknown-hrp": "the HRP is not tex, textest or texregtest",
+  "unknown-hrp": "the HRP is not tex or textest (ZIP 320), or texregtest for a Regtest consumer",
   "not-bech32m": "a Bech32 checksum where ZIP 320 requires Bech32m",
   "bad-padding": "non-zero or excess padding bits",
   "bad-length": "the payload is not 20 bytes (or the transparent address is not 22 bytes)",
@@ -18,7 +18,7 @@
   "wrong-network": "a valid address, but for a different network than the one the consumer is using"
  },
  "fields": {
-  "consumer_network": "the network of the consumer (main, test or regtest): the same string is valid on one network and wrong-network on the others",
+  "consumer_network": "the network of the consumer (main, test or regtest): a tex or textest string is valid on its own network and wrong-network on the other; texregtest is unknown-hrp except to a regtest consumer",
   "decode": "input is a TEX address; expect gives network, the 20-byte pubkey_hash (hex), its transparent P2PKH form and the scriptPubKey a payment must use",
   "from_transparent": "input is a transparent address; expect gives the TEX form",
   "error": "a category, not a message: implementations word errors differently, but each invalid input must be rejected"
@@ -176,6 +176,17 @@
    }
   },
   {
+   "id": "non-zero-padding",
+   "direction": "decode",
+   "consumer_network": "main",
+   "input": "tex1s2rt77ggv6q989lr49rkgzmh5slsksa9pdy4pvw",
+   "description": "The ZIP 320 key hash plus a 33rd 5-bit group of value 1: padding bits that are not zero, the other case ZIP 173 names. Must be rejected; a decoder that drops leftover bits reads the same key hash (also in zcash/zcash-test-vectors#139).",
+   "expect": {
+    "valid": false,
+    "error": "bad-padding"
+   }
+  },
+  {
    "id": "mixed-case",
    "direction": "decode",
    "consumer_network": "main",
@@ -246,7 +257,7 @@
    "direction": "decode",
    "consumer_network": "main",
    "input": "textestnet1s2rt77ggv6q989lr49rkgzmh5slsksa9gjvfrq",
-   "description": "A plausible but wrong HRP; only tex, textest and texregtest are TEX.",
+   "description": "A plausible but wrong HRP; ZIP 320 defines only tex and textest.",
    "expect": {
     "valid": false,
     "error": "unknown-hrp"
@@ -279,10 +290,10 @@
    "direction": "decode",
    "consumer_network": "main",
    "input": "texregtest1s2rt77ggv6q989lr49rkgzmh5slsksa990zqpk",
-   "description": "A valid Regtest TEX address given to a Mainnet consumer.",
+   "description": "A texregtest string given to a Mainnet consumer. ZIP 320 defines only tex and textest (zcash/zips#1469 dropped Regtest), so this is an unknown HRP, as in zcash/zcash-test-vectors#139.",
    "expect": {
     "valid": false,
-    "error": "wrong-network"
+    "error": "unknown-hrp"
    }
   },
   {
