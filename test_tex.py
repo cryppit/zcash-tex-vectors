@@ -201,3 +201,38 @@ class PaymentRequest(unittest.TestCase):
         self.assertEqual(len(cases), 4)
         for c in cases:
             self.assertEqual(tex.run_case(c), c["expect"], c["id"])
+
+
+class WhatTheWalletShows(unittest.TestCase):
+    """The `ux` field: which of three messages a wallet should show for a decode case (forum t/59440, posts 13-16).
+    recognised-tex: it decodes; the wallet pays it or says "recognised, can't pay yet", never "invalid address".
+    recognised-other-network: a valid TEX address for the other network; say so, never "invalid address".
+    invalid-address: it fails decoding (a changed character, bad checksum...); never show the TEX message."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(HERE, "vectors.json")) as f:
+            cls.by_id = {c["id"]: c for c in json.load(f)["cases"]}
+
+    def test_every_decode_case_has_a_ux_result(self):
+        for c in self.by_id.values():
+            if c["direction"] == "decode":
+                self.assertIn(c.get("ux"), {"recognised-tex", "recognised-other-network", "invalid-address"}, c["id"])
+
+    def test_valid_and_uppercase_tex_are_recognised(self):
+        self.assertEqual(self.by_id["zip320-mainnet"]["ux"], "recognised-tex")
+        self.assertEqual(self.by_id["uppercase-mainnet"]["ux"], "recognised-tex")
+
+    def test_one_changed_character_is_invalid_not_tex(self):
+        self.assertEqual(self.by_id["checksum-typo"]["ux"], "invalid-address")
+
+    def test_a_tex_address_for_the_other_network_is_recognised_as_such(self):
+        other = [c for c in self.by_id.values() if c["direction"] == "decode" and c["expect"].get("error") == "wrong-network"]
+        self.assertTrue(other)
+        for c in other:
+            self.assertEqual(c["ux"], "recognised-other-network", c["id"])
+
+    def test_ux_only_on_decode_cases(self):
+        for c in self.by_id.values():
+            if c["direction"] != "decode":
+                self.assertNotIn("ux", c, c["id"])

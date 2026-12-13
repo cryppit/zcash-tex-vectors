@@ -29,6 +29,11 @@ Each case has an `id`, a `direction` (`decode`: TEX in; `from_transparent`: a t-
 - valid `from_transparent`: `network`, `tex` and `pubkey_hash`;
 - invalid: `error`, a category (see `errors` in the file). Implementations word errors differently; what matters is
   that each invalid input is rejected.
+- every `decode` case also has `ux`, the message a wallet should show (recognise, don't reject):
+  `recognised-tex` (pay it, or say it is a valid TEX address the wallet can't pay yet, never "invalid address"),
+  `recognised-other-network` (a valid TEX address for the other network), or `invalid-address` (decoding failed, for
+  example one changed character, so the TEX message must not appear). This came out of the forum thread
+  [t/59440](https://forum.zcashcommunity.com/t/59440) (ZKZeek, Phantom).
 
 35 cases: 11 valid (two optional) and 24 invalid. The invalid ones cover a Bech32 checksum where Bech32m is required,
 19-, 21- and 22-byte and empty payloads (the 22-byte one is the common bug of encoding the Base58 payload with its

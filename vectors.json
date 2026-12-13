@@ -22,6 +22,7 @@
   "consumer_network": "the network of the consumer (main, test or regtest): a tex or textest string is valid on its own network and wrong-network on the other; texregtest is unknown-hrp except to a regtest consumer",
   "decode": "input is a TEX address; expect gives network, the 20-byte pubkey_hash (hex), its transparent P2PKH form and the scriptPubKey a payment must use",
   "from_transparent": "input is a transparent address; expect gives the TEX form",
+  "ux": "decode cases only (version 3): the message a wallet should show. recognised-tex: pay it, or say it is a valid TEX address the wallet can't pay yet, never 'invalid address'; recognised-other-network: a valid TEX address for the other network; invalid-address: decoding failed, so never show the TEX message",
   "payment_request": "input is a ZIP 321 zcash: URI; expect gives each recipient (index, address, whether it is TEX, whether it has a memo), or memo-not-allowed when a memo is given for a TEX recipient (version 3)",
   "error": "a category, not a message: implementations word errors differently, but each invalid input must be rejected"
  },
@@ -38,7 +39,8 @@
     "pubkey_hash": "8286bf790866805397e3a947640b77a43f0b43a5",
     "transparent": "t1VmmGiyjVNeCjxDZzg7vZmd99WyzVby9yC",
     "script_pubkey": "76a9148286bf790866805397e3a947640b77a43f0b43a588ac"
-   }
+   },
+   "ux": "recognised-tex"
   },
   {
    "id": "zip320-key-testnet",
@@ -52,7 +54,8 @@
     "pubkey_hash": "8286bf790866805397e3a947640b77a43f0b43a5",
     "transparent": "tmMcWbZU8t39htCR1fQRfRSHtkW4p3Ax5Se",
     "script_pubkey": "76a9148286bf790866805397e3a947640b77a43f0b43a588ac"
-   }
+   },
+   "ux": "recognised-tex"
   },
   {
    "id": "zip320-key-regtest",
@@ -67,6 +70,7 @@
     "transparent": "tmMcWbZU8t39htCR1fQRfRSHtkW4p3Ax5Se",
     "script_pubkey": "76a9148286bf790866805397e3a947640b77a43f0b43a588ac"
    },
+   "ux": "recognised-tex",
    "optional": true
   },
   {
@@ -81,7 +85,8 @@
     "pubkey_hash": "8286bf790866805397e3a947640b77a43f0b43a5",
     "transparent": "t1VmmGiyjVNeCjxDZzg7vZmd99WyzVby9yC",
     "script_pubkey": "76a9148286bf790866805397e3a947640b77a43f0b43a588ac"
-   }
+   },
+   "ux": "recognised-tex"
   },
   {
    "id": "zero-hash-mainnet",
@@ -95,7 +100,8 @@
     "pubkey_hash": "0000000000000000000000000000000000000000",
     "transparent": "t1Hsc1LR8yKnbbe3twRp88p6vFfC5t7DLbs",
     "script_pubkey": "76a914000000000000000000000000000000000000000088ac"
-   }
+   },
+   "ux": "recognised-tex"
   },
   {
    "id": "ff-hash-testnet",
@@ -109,7 +115,8 @@
     "pubkey_hash": "ffffffffffffffffffffffffffffffffffffffff",
     "transparent": "tmZ3xKHCq5AkyZKPRdaTBUc3TV9Xqy8fet6",
     "script_pubkey": "76a914ffffffffffffffffffffffffffffffffffffffff88ac"
-   }
+   },
+   "ux": "recognised-tex"
   },
   {
    "id": "bech32-not-bech32m",
@@ -120,7 +127,8 @@
    "expect": {
     "valid": false,
     "error": "not-bech32m"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "payload-19-bytes",
@@ -131,7 +139,8 @@
    "expect": {
     "valid": false,
     "error": "bad-length"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "payload-21-bytes",
@@ -142,7 +151,8 @@
    "expect": {
     "valid": false,
     "error": "bad-length"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "payload-with-prefix",
@@ -153,7 +163,8 @@
    "expect": {
     "valid": false,
     "error": "bad-length"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "payload-empty",
@@ -164,7 +175,8 @@
    "expect": {
     "valid": false,
     "error": "bad-length"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "excess-padding",
@@ -175,7 +187,8 @@
    "expect": {
     "valid": false,
     "error": "bad-padding"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "non-zero-padding",
@@ -186,7 +199,8 @@
    "expect": {
     "valid": false,
     "error": "bad-padding"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "mixed-case",
@@ -197,7 +211,8 @@
    "expect": {
     "valid": false,
     "error": "mixed-case"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "checksum-typo",
@@ -208,7 +223,8 @@
    "expect": {
     "valid": false,
     "error": "bad-checksum"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "invalid-character",
@@ -219,7 +235,8 @@
    "expect": {
     "valid": false,
     "error": "invalid-char"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "non-ascii-character",
@@ -230,7 +247,8 @@
    "expect": {
     "valid": false,
     "error": "invalid-char"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "no-separator",
@@ -241,7 +259,8 @@
    "expect": {
     "valid": false,
     "error": "no-separator"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "too-short",
@@ -252,7 +271,8 @@
    "expect": {
     "valid": false,
     "error": "too-short"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "unknown-hrp",
@@ -263,7 +283,8 @@
    "expect": {
     "valid": false,
     "error": "unknown-hrp"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "testnet-tex-on-mainnet",
@@ -274,7 +295,8 @@
    "expect": {
     "valid": false,
     "error": "wrong-network"
-   }
+   },
+   "ux": "recognised-other-network"
   },
   {
    "id": "mainnet-tex-on-testnet",
@@ -285,7 +307,8 @@
    "expect": {
     "valid": false,
     "error": "wrong-network"
-   }
+   },
+   "ux": "recognised-other-network"
   },
   {
    "id": "regtest-tex-on-mainnet",
@@ -296,7 +319,8 @@
    "expect": {
     "valid": false,
     "error": "unknown-hrp"
-   }
+   },
+   "ux": "invalid-address"
   },
   {
    "id": "zip320-t1-to-tex",

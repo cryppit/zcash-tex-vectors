@@ -256,6 +256,20 @@ def run_case(case: dict) -> dict:
         return {"valid": False, "error": e.code}
 
 
+def ux_for(expect: dict) -> str:
+    """What a wallet should show for a decode case: recognise, don't reject (forum t/59440).
+
+    recognised-tex: it decodes; pay it, or say it is a valid TEX address the wallet can't pay yet.
+    recognised-other-network: a valid TEX address for the other network; say that, not "invalid address".
+    invalid-address: decoding fails (a changed character, bad checksum, wrong length...); never show the TEX message.
+    """
+    if expect["valid"]:
+        return "recognised-tex"
+    if expect["error"] == "wrong-network":
+        return "recognised-other-network"
+    return "invalid-address"
+
+
 def build_vectors() -> dict:
     zip_t1 = "t1VmmGiyjVNeCjxDZzg7vZmd99WyzVby9yC"
     zip_tex = "tex1s2rt77ggv6q989lr49rkgzmh5slsksa9khdgte"
@@ -308,6 +322,8 @@ def build_vectors() -> dict:
     cases = [{"id": i, "direction": d, "consumer_network": n, "input": s, "description": desc} for d, n, i, s, desc in raw]
     for c in cases:
         c["expect"] = run_case(c)
+        if c["direction"] == "decode":
+            c["ux"] = ux_for(c["expect"])
         if c["id"] in ("zip320-key-regtest", "regtest-tm-to-texregtest"):
             c["optional"] = True  # not in ZIP 320; a Mainnet/Testnet-only consumer may treat it as unknown
     return {
@@ -319,6 +335,7 @@ def build_vectors() -> dict:
             "consumer_network": "the network of the consumer (main, test or regtest): a tex or textest string is valid on its own network and wrong-network on the other; texregtest is unknown-hrp except to a regtest consumer",
             "decode": "input is a TEX address; expect gives network, the 20-byte pubkey_hash (hex), its transparent P2PKH form and the scriptPubKey a payment must use",
             "from_transparent": "input is a transparent address; expect gives the TEX form",
+            "ux": "decode cases only (version 3): the message a wallet should show. recognised-tex: pay it, or say it is a valid TEX address the wallet can't pay yet, never 'invalid address'; recognised-other-network: a valid TEX address for the other network; invalid-address: decoding failed, so never show the TEX message",
             "payment_request": "input is a ZIP 321 zcash: URI; expect gives each recipient (index, address, whether it is TEX, whether it has a memo), or memo-not-allowed when a memo is given for a TEX recipient (version 3)",
             "error": "a category, not a message: implementations word errors differently, but each invalid input must be rejected",
         },
