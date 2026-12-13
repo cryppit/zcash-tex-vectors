@@ -148,7 +148,7 @@ class Vectors(unittest.TestCase):
         # wrong payload length, so no case can fail for that reason alone (the codec still enforces the limit).
         self.assertEqual(set(self.v["errors"]) - used, {"too-long"})
         self.assertTrue(all(c["consumer_network"] in ("main", "test", "regtest") for c in cases))
-        self.assertEqual({c["direction"] for c in cases}, {"decode", "from_transparent"})
+        self.assertEqual({c["direction"] for c in cases}, {"decode", "from_transparent", "payment_request"})
         self.assertEqual(len({c["id"] for c in cases}), len(cases))
         self.assertEqual([c["id"] for c in cases if c.get("optional")],
                          ["zip320-key-regtest", "regtest-tm-to-texregtest"])
@@ -156,3 +156,48 @@ class Vectors(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PaymentRequest(unittest.TestCase):
+    """ZIP 321: a memo for an address that does not permit memos makes the whole URI invalid. A TEX address pays
+    a transparent P2PKH output, which has no memo field."""
+
+    TEX_T = "textest1s2rt77ggv6q989lr49rkgzmh5slsksa90ej7wz"
+    T_ADDR = "tmEZhbWHTpdKMw5it8YDspUXSMGQyFwovpU"  # ZIP 321 example
+    SAPLING = "ztestsapling10yy2ex5dcqkclhc7z7yrnjq2z6feyjad56ptwlfgmy77dmaqqrl9gyhprdx59qgmsnyfska2kez"  # ZIP 321 example
+    MEMO = "VGhpcyBpcyBhIHNpbXBsZSBtZW1vLg"  # ZIP 321 example: "This is a simple memo."
+
+    def err(self, uri):
+        with self.assertRaises(tex.TexError) as c:
+            tex.check_payment_request(uri, "test")
+        return c.exception.code
+
+    def test_tex_without_memo_is_valid(self):
+        self.assertEqual(tex.check_payment_request(f"zcash:{self.TEX_T}?amount=1", "test"),
+                         [{"index": 0, "address": self.TEX_T, "tex": True, "memo": False}])
+
+    def test_memo_for_tex_makes_the_uri_invalid(self):
+        self.assertEqual(self.err(f"zcash:{self.TEX_T}?amount=1&memo={self.MEMO}"), "memo-not-allowed")
+
+    def test_memo_for_a_transparent_address_is_invalid_too(self):
+        self.assertEqual(self.err(f"zcash:{self.T_ADDR}?amount=1&memo={self.MEMO}"), "memo-not-allowed")
+
+    def test_memo_on_the_shielded_recipient_and_tex_without_memo_is_valid(self):
+        r = tex.check_payment_request(
+            f"zcash:?address={self.SAPLING}&amount=1&memo={self.MEMO}&address.1={self.TEX_T}&amount.1=2", "test")
+        self.assertEqual([(x["index"], x["tex"], x["memo"]) for x in r], [(0, False, True), (1, True, False)])
+
+    def test_memo_for_the_tex_recipient_at_index_1_is_invalid(self):
+        self.assertEqual(self.err(
+            f"zcash:?address={self.SAPLING}&amount=1&address.1={self.TEX_T}&amount.1=2&memo.1={self.MEMO}"),
+            "memo-not-allowed")
+
+    def test_tex_for_the_other_network_is_wrong_network(self):
+        self.assertEqual(self.err(f"zcash:{ZIP320_TEX}?amount=1"), "wrong-network")
+
+    def test_vectors_file_has_the_payment_request_cases(self):
+        with open(os.path.join(HERE, "vectors.json")) as f:
+            cases = [c for c in json.load(f)["cases"] if c["direction"] == "payment_request"]
+        self.assertEqual(len(cases), 4)
+        for c in cases:
+            self.assertEqual(tex.run_case(c), c["expect"], c["id"])

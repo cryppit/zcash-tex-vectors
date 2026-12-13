@@ -20,17 +20,17 @@ TEX address from it in a second.
 
 ## The vectors
 
-Each case has an `id`, a `direction` (`decode`: TEX in; `from_transparent`: a t-address in), the `consumer_network`
+Each case has an `id`, a `direction` (`decode`: TEX in; `from_transparent`: a t-address in; `payment_request`: a ZIP 321 URI in), the `consumer_network`
 (`main`, `test` or `regtest`: the network of the wallet or service checking the input), the `input`, a description and
 `expect`. The same string can be valid for one network and `wrong-network` for another, so check each case on its
-`consumer_network`. (Version 2 of the file added `consumer_network`; version 1 had no network context.)
+`consumer_network`. (Version 2 of the file added `consumer_network`; version 1 had no network context. Version 3 added `payment_request`.)
 
 - valid `decode`: `network`, `pubkey_hash` (hex), the `transparent` P2PKH form and the `script_pubkey`;
 - valid `from_transparent`: `network`, `tex` and `pubkey_hash`;
 - invalid: `error`, a category (see `errors` in the file). Implementations word errors differently; what matters is
   that each invalid input is rejected.
 
-31 cases: 9 valid (two optional) and 22 invalid. The invalid ones cover a Bech32 checksum where Bech32m is required,
+35 cases: 11 valid (two optional) and 24 invalid. The invalid ones cover a Bech32 checksum where Bech32m is required,
 19-, 21- and 22-byte and empty payloads (the 22-byte one is the common bug of encoding the Base58 payload with its
 prefix), excess and non-zero padding (the right key hash plus one extra 5-bit group, of value 0 or 1, which a decoder
 that drops leftover bits accepts as the same address), mixed case, a checksum typo, a character outside the alphabet, a non-ASCII look-alike character, a
@@ -54,6 +54,15 @@ proposed for zcash-test-vectors in [zcash/zcash-test-vectors#139](https://github
 padding case and the `texregtest` unknown-HRP case follow the review there.
 
 The Testnet and Regtest strings match the ones in Zebra's tests, which were checked against `zcash_address`.
+
+**Payment requests (ZIP 321).** Four cases check the memo rule at the payment-request layer, where a wallet can
+pass every address case and still go wrong. ZIP 321 says a parser "MUST consider the entire URI invalid" when a memo
+is given for an address that does not permit memos. A TEX address pays a transparent output, which has no memo field,
+so `zcash:textest1…?amount=1&memo=…` is invalid, and so is a two-recipient request whose memo is given for the TEX
+recipient at index 1. A memo for a shielded recipient next to a TEX recipient without one is valid. ZIP 320 itself does
+not mention payment requests; the rule follows from ZIP 321. The Sapling address, t-address and memo are ZIP 321's own
+Testnet examples. `check_payment_request` in `tex.py` implements only this rule, not all of ZIP 321. Suggested by
+anggadzatma on the Zcash forum.
 
 ## Checklist for integrators
 

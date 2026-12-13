@@ -1,7 +1,7 @@
 {
  "name": "ZIP 320 TEX address test vectors",
  "spec": "https://zips.z.cash/zip-0320",
- "version": 2,
+ "version": 3,
  "errors": {
   "invalid-char": "a character outside the Bech32 (or Base58) alphabet",
   "mixed-case": "upper and lower case mixed (BIP 173 forbids it; all-uppercase is allowed)",
@@ -15,12 +15,14 @@
   "bad-length": "the payload is not 20 bytes (or the transparent address is not 22 bytes)",
   "not-p2pkh": "a P2SH address: ZIP 320 defines TEX for P2PKH only",
   "unknown-prefix": "not a Zcash transparent address prefix",
-  "wrong-network": "a valid address, but for a different network than the one the consumer is using"
+  "wrong-network": "a valid address, but for a different network than the one the consumer is using",
+  "memo-not-allowed": "ZIP 321: the payment request gives a memo for a TEX (transparent) recipient, so the whole URI is invalid"
  },
  "fields": {
   "consumer_network": "the network of the consumer (main, test or regtest): a tex or textest string is valid on its own network and wrong-network on the other; texregtest is unknown-hrp except to a regtest consumer",
   "decode": "input is a TEX address; expect gives network, the 20-byte pubkey_hash (hex), its transparent P2PKH form and the scriptPubKey a payment must use",
   "from_transparent": "input is a transparent address; expect gives the TEX form",
+  "payment_request": "input is a ZIP 321 zcash: URI; expect gives each recipient (index, address, whether it is TEX, whether it has a memo), or memo-not-allowed when a memo is given for a TEX recipient (version 3)",
   "error": "a category, not a message: implementations word errors differently, but each invalid input must be rejected"
  },
  "cases": [
@@ -389,6 +391,70 @@
    "expect": {
     "valid": false,
     "error": "bad-checksum"
+   }
+  },
+  {
+   "id": "zip321-tex-no-memo",
+   "direction": "payment_request",
+   "consumer_network": "test",
+   "input": "zcash:textest1s2rt77ggv6q989lr49rkgzmh5slsksa90ej7wz?amount=1",
+   "description": "A payment request to a TEX address with no memo: valid.",
+   "expect": {
+    "valid": true,
+    "recipients": [
+     {
+      "index": 0,
+      "address": "textest1s2rt77ggv6q989lr49rkgzmh5slsksa90ej7wz",
+      "tex": true,
+      "memo": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "zip321-tex-with-memo",
+   "direction": "payment_request",
+   "consumer_network": "test",
+   "input": "zcash:textest1s2rt77ggv6q989lr49rkgzmh5slsksa90ej7wz?amount=1&memo=VGhpcyBpcyBhIHNpbXBsZSBtZW1vLg",
+   "description": "The same request with a memo. ZIP 321 makes the whole URI invalid when the address does not permit memos; a TEX address pays a transparent output, which has no memo field. A wallet can pass every address case and still fail this one, because it happens at the payment-request layer (the Unstoppable Wallet iOS memo field, #7295/#7300).",
+   "expect": {
+    "valid": false,
+    "error": "memo-not-allowed"
+   }
+  },
+  {
+   "id": "zip321-shielded-memo-and-tex",
+   "direction": "payment_request",
+   "consumer_network": "test",
+   "input": "zcash:?address=ztestsapling10yy2ex5dcqkclhc7z7yrnjq2z6feyjad56ptwlfgmy77dmaqqrl9gyhprdx59qgmsnyfska2kez&amount=1&memo=VGhpcyBpcyBhIHNpbXBsZSBtZW1vLg&address.1=textest1s2rt77ggv6q989lr49rkgzmh5slsksa90ej7wz&amount.1=2",
+   "description": "Two recipients: the memo belongs to the Sapling recipient (index 0), the TEX recipient (index 1) has none. Valid.",
+   "expect": {
+    "valid": true,
+    "recipients": [
+     {
+      "index": 0,
+      "address": "ztestsapling10yy2ex5dcqkclhc7z7yrnjq2z6feyjad56ptwlfgmy77dmaqqrl9gyhprdx59qgmsnyfska2kez",
+      "tex": false,
+      "memo": true
+     },
+     {
+      "index": 1,
+      "address": "textest1s2rt77ggv6q989lr49rkgzmh5slsksa90ej7wz",
+      "tex": true,
+      "memo": false
+     }
+    ]
+   }
+  },
+  {
+   "id": "zip321-tex-memo-at-index-1",
+   "direction": "payment_request",
+   "consumer_network": "test",
+   "input": "zcash:?address=ztestsapling10yy2ex5dcqkclhc7z7yrnjq2z6feyjad56ptwlfgmy77dmaqqrl9gyhprdx59qgmsnyfska2kez&amount=1&address.1=textest1s2rt77ggv6q989lr49rkgzmh5slsksa90ej7wz&amount.1=2&memo.1=VGhpcyBpcyBhIHNpbXBsZSBtZW1vLg",
+   "description": "Two recipients, with the memo given for the TEX recipient at index 1: the whole URI is invalid, not only that recipient.",
+   "expect": {
+    "valid": false,
+    "error": "memo-not-allowed"
    }
   }
  ]

@@ -35,6 +35,7 @@ ERRORS = {
     "not-p2pkh": "a P2SH address: ZIP 320 defines TEX for P2PKH only",
     "unknown-prefix": "not a Zcash transparent address prefix",
     "wrong-network": "a valid address, but for a different network than the one the consumer is using",
+    "memo-not-allowed": "ZIP 321: the payment request gives a memo for a TEX (transparent) recipient, so the whole URI is invalid",
 }
 
 
@@ -196,6 +197,45 @@ def script_pubkey(pkh: bytes) -> str:
     return "76a914" + pkh.hex() + "88ac"
 
 
+# ---------- ZIP 321 payment requests ----------
+
+def check_payment_request(uri: str, network: str) -> list[dict]:
+    """The memo rule of ZIP 321 for TEX recipients, and nothing more (this is not a full ZIP 321 parser).
+
+    ZIP 321: "Parsers MUST consider the entire URI invalid if the address associated with the same paramindex does
+    not permit the use of memos (i.e. it is a transparent address)." A TEX address pays a transparent P2PKH output,
+    which has no memo field, so a memo for a TEX recipient makes the whole request invalid. ZIP 320 itself does not
+    mention payment requests; this follows from ZIP 321.
+    """
+    if not uri.startswith("zcash:"):
+        raise ValueError("not a zcash: URI")  # full ZIP 321 parsing is out of scope here
+    path, _, query = uri[len("zcash:"):].partition("?")
+    addrs, memos = {}, set()
+    if path:
+        addrs[0] = path
+    for part in filter(None, query.split("&")):
+        name, _, value = part.partition("=")
+        key, _, idx = name.partition(".")
+        i = int(idx) if idx.isdigit() and not idx.startswith("0") else (0 if idx == "" else None)
+        if i is None:
+            raise ValueError("malformed paramindex: %r" % name)
+        if key == "address":
+            addrs[i] = value
+        elif key == "memo":
+            memos.add(i)
+    out = []
+    for i in sorted(addrs):
+        a = addrs[i]
+        is_tex = a.lower().startswith(("tex1", "textest1", "texregtest1"))
+        if is_tex:
+            decode_tex_for(a, network)
+        transparent = is_tex or (a[:1] == "t" and not is_tex and base58check_decode(a) is not None)
+        if i in memos and transparent:
+            raise TexError("memo-not-allowed")
+        out.append({"index": i, "address": a, "tex": is_tex, "memo": i in memos})
+    return out
+
+
 # ---------- vectors ----------
 
 def run_case(case: dict) -> dict:
@@ -207,6 +247,8 @@ def run_case(case: dict) -> dict:
             pkh = d["pubkey_hash"]
             return {"valid": True, "network": d["network"], "pubkey_hash": pkh.hex(),
                     "transparent": p2pkh(d["network"], pkh), "script_pubkey": script_pubkey(pkh)}
+        if case["direction"] == "payment_request":
+            return {"valid": True, "recipients": check_payment_request(case["input"], net)}
         out = tex_from_transparent(case["input"], net)
         d = decode_tex_for(out, net)
         return {"valid": True, "network": d["network"], "tex": out, "pubkey_hash": d["pubkey_hash"].hex()}
@@ -253,6 +295,16 @@ def build_vectors() -> dict:
         ("from_transparent", "main", "unknown-prefix", base58check_encode(bytes([0x1C, 0xB9]) + k), "Looks like a t1 address, but its 2-byte prefix is 0x1CB9 (one off from t1's 0x1CB8), which is not a Zcash transparent prefix. Catches validators that only check for a leading t1."),
         ("from_transparent", "main", "t1-bad-checksum", zip_t1[:-1] + "D", "The ZIP 320 t1 address with its last character changed."),
     ]
+    # ZIP 321 payment requests. The Sapling address, t-address and memo are ZIP 321's own Testnet examples.
+    tex_t = enc("textest", k, "bech32m")
+    sap = "ztestsapling10yy2ex5dcqkclhc7z7yrnjq2z6feyjad56ptwlfgmy77dmaqqrl9gyhprdx59qgmsnyfska2kez"
+    memo = "VGhpcyBpcyBhIHNpbXBsZSBtZW1vLg"
+    raw += [
+        ("payment_request", "test", "zip321-tex-no-memo", f"zcash:{tex_t}?amount=1", "A payment request to a TEX address with no memo: valid."),
+        ("payment_request", "test", "zip321-tex-with-memo", f"zcash:{tex_t}?amount=1&memo={memo}", "The same request with a memo. ZIP 321 makes the whole URI invalid when the address does not permit memos; a TEX address pays a transparent output, which has no memo field. A wallet can pass every address case and still fail this one, because it happens at the payment-request layer (the Unstoppable Wallet iOS memo field, #7295/#7300)."),
+        ("payment_request", "test", "zip321-shielded-memo-and-tex", f"zcash:?address={sap}&amount=1&memo={memo}&address.1={tex_t}&amount.1=2", "Two recipients: the memo belongs to the Sapling recipient (index 0), the TEX recipient (index 1) has none. Valid."),
+        ("payment_request", "test", "zip321-tex-memo-at-index-1", f"zcash:?address={sap}&amount=1&address.1={tex_t}&amount.1=2&memo.1={memo}", "Two recipients, with the memo given for the TEX recipient at index 1: the whole URI is invalid, not only that recipient."),
+    ]
     cases = [{"id": i, "direction": d, "consumer_network": n, "input": s, "description": desc} for d, n, i, s, desc in raw]
     for c in cases:
         c["expect"] = run_case(c)
@@ -261,12 +313,13 @@ def build_vectors() -> dict:
     return {
         "name": "ZIP 320 TEX address test vectors",
         "spec": "https://zips.z.cash/zip-0320",
-        "version": 2,
+        "version": 3,
         "errors": ERRORS,
         "fields": {
             "consumer_network": "the network of the consumer (main, test or regtest): a tex or textest string is valid on its own network and wrong-network on the other; texregtest is unknown-hrp except to a regtest consumer",
             "decode": "input is a TEX address; expect gives network, the 20-byte pubkey_hash (hex), its transparent P2PKH form and the scriptPubKey a payment must use",
             "from_transparent": "input is a transparent address; expect gives the TEX form",
+            "payment_request": "input is a ZIP 321 zcash: URI; expect gives each recipient (index, address, whether it is TEX, whether it has a memo), or memo-not-allowed when a memo is given for a TEX recipient (version 3)",
             "error": "a category, not a message: implementations word errors differently, but each invalid input must be rejected",
         },
         "cases": cases,
